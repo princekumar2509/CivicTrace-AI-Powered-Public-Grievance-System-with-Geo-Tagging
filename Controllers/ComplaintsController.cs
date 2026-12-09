@@ -4,6 +4,7 @@ using PublicGrievanceSystem.Data;
 using PublicGrievanceSystem.Models;
 using PublicGrievanceSystem.Services;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity.UI.Services;
 using System.Security.Claims;
 
 namespace PublicGrievanceSystem.Controllers
@@ -18,6 +19,7 @@ namespace PublicGrievanceSystem.Controllers
         private readonly AIImageAnalyzer _aiImageAnalyzer;
         private readonly AISeverityPredictor _aiSeverityPredictor;
         private readonly PendingComplaintUploadStore _pendingUploadStore;
+        private readonly IEmailSender _emailSender;
 
         public ComplaintsController(
             ApplicationDbContext context,
@@ -26,7 +28,8 @@ namespace PublicGrievanceSystem.Controllers
             DuplicateComplaintDetector duplicateDetector,
             AIImageAnalyzer aiImageAnalyzer,
 AISeverityPredictor aiSeverityPredictor,
-PendingComplaintUploadStore pendingUploadStore)
+PendingComplaintUploadStore pendingUploadStore,
+IEmailSender emailSender)
         {
             _context = context;
             _environment = environment;
@@ -35,6 +38,7 @@ PendingComplaintUploadStore pendingUploadStore)
             _aiImageAnalyzer = aiImageAnalyzer;
             _aiSeverityPredictor = aiSeverityPredictor;
             _pendingUploadStore = pendingUploadStore;
+            _emailSender = emailSender;
         }
 
         // =========================
@@ -71,7 +75,8 @@ public async Task<IActionResult> Create()
     string? temporaryUploadToken = null)
         {
             // Category is generated automatically by AI classifier
-            ModelState.Remove(nameof(Complaint.Category));
+                ModelState.Remove(nameof(Complaint.Category));
+                ModelState.Remove(nameof(Complaint.ComplaintNumber));
             
 var uploadSettings = await _context.ComplaintUploadSettings
     .AsNoTracking()
@@ -97,6 +102,7 @@ if (uploadSettings.RequireComplaintDescription &&
         "Please provide a description of the complaint.");
 }
 
+
 // Check the latitude and longitude received from the form.
 double? latitude = complaint.Latitude;
 double? longitude = complaint.Longitude;
@@ -104,18 +110,36 @@ double? longitude = complaint.Longitude;
 bool hasValidLocation =
     latitude.HasValue &&
     longitude.HasValue &&
+    double.IsFinite(latitude.Value) &&
+    double.IsFinite(longitude.Value) &&
     latitude.Value >= -90 &&
     latitude.Value <= 90 &&
     longitude.Value >= -180 &&
     longitude.Value <= 180 &&
     !(latitude.Value == 0 && longitude.Value == 0);
 
+// Approximate geographical bounds of India.
+bool isLocationInIndia =
+    hasValidLocation &&
+    latitude.Value >= 6.5 &&
+    latitude.Value <= 37.5 &&
+    longitude.Value >= 68.0 &&
+    longitude.Value <= 97.5;
+
+// Validate the location before saving the complaint.
 if (uploadSettings.RequireLocation && !hasValidLocation)
 {
     ModelState.AddModelError(
         string.Empty,
         "Please select a valid complaint location on the map.");
 }
+else if (hasValidLocation && !isLocationInIndia)
+{
+    ModelState.AddModelError(
+        string.Empty,
+        "CivicTrace only accepts complaints from locations within India.");
+}
+
 var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
 if (string.IsNullOrWhiteSpace(currentUserId))
@@ -322,6 +346,8 @@ if (ImageFile != null && ImageFile.Length > 0)
 
 complaint.Status = "Submitted";
 complaint.CreatedAt = DateTime.Now;
+complaint.ComplaintNumber =
+    await GenerateComplaintNumberAsync(complaint.CreatedAt);
 // =====================================================
 // CALCULATE RESOLUTION DEADLINE
 // =====================================================
@@ -522,10 +548,91 @@ if (!string.IsNullOrWhiteSpace(temporaryUploadToken))
         temporaryUploadToken,
         currentUserId);
 }
+
+// ==========================================
+// STEP 11: SEND COMPLAINT REFERENCE BY EMAIL
+// ==========================================
+
+try
+{
+    if (!string.IsNullOrWhiteSpace(complaint.UserEmail))
+    {
+        string subject = "Your CivicTrace Complaint Reference Number";
+
+        string body = $@"
+            <div style='font-family:Arial,sans-serif;
+                        max-width:600px;margin:auto;
+                        padding:20px;color:#333;'>
+
+                <h2 style='color:#20599c;'>CivicTrace</h2>
+
+                <h3>Complaint Submitted Successfully!</h3>
+
+                <p>Dear Citizen,</p>
+
+                <p>Your complaint has been registered successfully.</p>
+
+                <div style='background:#eef5ff;
+                            padding:20px;
+                            text-align:center;
+                            border-radius:10px;'>
+
+                    <p><strong>Your Complaint Reference Number</strong></p>
+
+                    <h2 style='color:#20599c;'>
+                        {System.Net.WebUtility.HtmlEncode(complaint.ComplaintNumber)}
+                    </h2>
+                </div>
+
+                <p>Please keep this number safe. You can use it
+                   to identify and track your complaint.</p>
+
+                <p>Thank you,<br/>Team CivicTrace</p>
+            </div>";
+
+        await _emailSender.SendEmailAsync(
+            complaint.UserEmail,
+            subject,
+            body);
+    }
+}
+catch (Exception ex)
+{
+    // Email failure must not cancel a successfully saved complaint.
+    Console.WriteLine("Complaint email failed: " + ex.Message);
+}
+
             return View("Success", complaint);
+            
         }
 
+// ==========================================
+// GENERATE UNIQUE CIVICTRACE REFERENCE NUMBER
+// ==========================================
+private async Task<string> GenerateComplaintNumberAsync(DateTime createdAt)
+{
+    const string characters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
+    while (true)
+    {
+        string code = new string(
+            Enumerable.Range(0, 3)
+                .Select(_ => characters[
+                    System.Security.Cryptography.RandomNumberGenerator
+                        .GetInt32(characters.Length)])
+                .ToArray());
+
+        string complaintNumber = $"CT-{createdAt:ddMMyy}-{code}";
+
+        bool alreadyExists = await _context.Complaints
+            .AnyAsync(c => c.ComplaintNumber == complaintNumber);
+
+        if (!alreadyExists)
+        {
+            return complaintNumber;
+        }
+    }
+}
         // =========================
         // TRACK COMPLAINT - GET
         // =========================
