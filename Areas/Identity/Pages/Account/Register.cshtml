@@ -878,6 +878,50 @@
     height: auto;
     object-fit: contain;
 }
+.password-input-wrapper {
+    position: relative;
+}
+
+.password-input-wrapper .form-control {
+    padding-right: 50px !important;
+}
+
+.toggle-password {
+    position: absolute;
+    top: 50%;
+    right: 15px;
+    transform: translateY(-50%);
+    border: none;
+    background: transparent;
+    color: #64748b;
+    cursor: pointer;
+    font-size: 20px;
+    padding: 5px;
+    z-index: 5;
+}
+
+.toggle-password:hover {
+    color: #245ca8;
+}
+
+.toggle-password:focus {
+    outline: none;
+}
+.toggle-password {
+    color: #B8CBE0 !important;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.toggle-password:hover {
+    color: #38DDF0 !important;
+}
+
+.toggle-password svg {
+    display: block;
+    pointer-events: none;
+}
 </style>
 
 
@@ -1020,15 +1064,27 @@
 
 
 
-                                <input asp-for="Input.Password"
+                                <div class="password-input-wrapper">
+    <input asp-for="Input.Password"
+           class="form-control"
+           autocomplete="new-password"
+           aria-required="true"
+           placeholder="Create a password" />
 
-                                    class="form-control"
-
-                                    autocomplete="new-password"
-
-                                    aria-required="true"
-
-                                    placeholder="Create a password" />
+    <button type="button"
+            class="toggle-password"
+            data-target="Input_Password"
+            aria-label="Show password">
+        <svg xmlns="http://www.w3.org/2000/svg"
+     width="22" height="22" viewBox="0 0 24 24"
+     fill="none" stroke="currentColor"
+     stroke-width="2" stroke-linecap="round"
+     stroke-linejoin="round">
+    <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/>
+    <circle cx="12" cy="12" r="3"/>
+</svg>
+    </button>
+</div>
 
 
 
@@ -1052,15 +1108,27 @@
 
 
 
-                                <input asp-for="Input.ConfirmPassword"
+                                <div class="password-input-wrapper">
+    <input asp-for="Input.ConfirmPassword"
+           class="form-control"
+           autocomplete="new-password"
+           aria-required="true"
+           placeholder="Enter your password again" />
 
-                                       class="form-control"
-
-                                       autocomplete="new-password"
-
-                                       aria-required="true"
-
-                                       placeholder="Enter your password again" />
+    <button type="button"
+            class="toggle-password"
+            data-target="Input_ConfirmPassword"
+            aria-label="Show confirm password">
+        <svg xmlns="http://www.w3.org/2000/svg"
+     width="22" height="22" viewBox="0 0 24 24"
+     fill="none" stroke="currentColor"
+     stroke-width="2" stroke-linecap="round"
+     stroke-linejoin="round">
+    <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/>
+    <circle cx="12" cy="12" r="3"/>
+</svg>
+    </button>
+</div>
 
 
 
@@ -1300,8 +1368,52 @@
 
 
 
-@section Scripts {
 
+@section Scripts {
     <partial name="_ValidationScriptsPartial" />
 
+    <script>
+        document.querySelectorAll(".toggle-password").forEach(button => {
+            button.addEventListener("click", function () {
+
+                const targetId = this.getAttribute("data-target");
+                const passwordInput = document.getElementById(targetId);
+
+                if (!passwordInput) return;
+
+                const isHidden = passwordInput.type === "password";
+
+                passwordInput.type = isHidden ? "text" : "password";
+
+                if (isHidden) {
+                    this.innerHTML = `
+                        <svg xmlns="http://www.w3.org/2000/svg"
+                             width="22" height="22" viewBox="0 0 24 24"
+                             fill="none" stroke="currentColor"
+                             stroke-width="2" stroke-linecap="round"
+                             stroke-linejoin="round">
+                            <path d="M3 3l18 18"/>
+                            <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8"/>
+                            <path d="M9.9 5.2A11 11 0 0 1 12 5c6.4 0 10 7 10 7a15 15 0 0 1-4 4.5"/>
+                            <path d="M6.2 6.2C3.5 8 2 12 2 12s3.6 7 10 7a10 10 0 0 0 4-.8"/>
+                        </svg>`;
+                } else {
+                    this.innerHTML = `
+                        <svg xmlns="http://www.w3.org/2000/svg"
+                             width="22" height="22" viewBox="0 0 24 24"
+                             fill="none" stroke="currentColor"
+                             stroke-width="2" stroke-linecap="round"
+                             stroke-linejoin="round">
+                            <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/>
+                            <circle cx="12" cy="12" r="3"/>
+                        </svg>`;
+                }
+
+                this.setAttribute(
+                    "aria-label",
+                    isHidden ? "Hide password" : "Show password"
+                );
+            });
+        });
+    </script>
 }
