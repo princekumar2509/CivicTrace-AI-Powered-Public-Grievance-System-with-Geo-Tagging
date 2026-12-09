@@ -6,6 +6,9 @@ namespace PublicGrievanceSystem.Models
     public class Complaint
     {
         public int Id { get; set; }
+        [Required]
+[StringLength(20)]
+public string ComplaintNumber { get; set; } = string.Empty;
         public string? UserId { get; set; }
         public string? UserEmail { get; set; }
 
