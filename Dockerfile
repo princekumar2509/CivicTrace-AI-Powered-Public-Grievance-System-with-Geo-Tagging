@@ -1,12 +1,16 @@
+ARG REG=mcr
+ARG ORG=microsoft
+ARG TLD=com
+
 # Build stage
-FROM dotnet/sdk:8.0 AS build
+FROM ${REG}.${ORG}.${TLD}/dotnet/sdk:8.0 AS build
 WORKDIR /src
 COPY . .
 RUN dotnet restore "PublicGrievanceSystem.csproj"
 RUN dotnet publish "PublicGrievanceSystem.csproj" -c Release -o /app/publish
 
 # Runtime stage
-FROM dotnet/aspnet:8.0 AS final
+FROM ${REG}.${ORG}.${TLD}/dotnet/aspnet:8.0 AS final
 WORKDIR /app
 COPY --from=build /app/publish .
 ENV ASPNETCORE_URLS=http://+:8080
