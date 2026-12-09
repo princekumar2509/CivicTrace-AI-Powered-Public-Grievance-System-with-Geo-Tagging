@@ -309,25 +309,13 @@
 }
 
                 @Html.AntiForgeryToken()
+                <div asp-validation-summary="All"
+    class="text-danger mb-3">
+</div>
 <input type="hidden"
        name="temporaryUploadToken"
        value="@ViewBag.TemporaryUploadToken" />
-
-                <!-- Complaint Title -->
-                <div class="mb-3">
-                    <label asp-for="Title" class="form-label">
-                        Complaint Title
-                    </label>
-
-                    <input asp-for="Title"
-                        class="form-control"
-                        placeholder="Enter complaint title" />
-
-                    <span asp-validation-for="Title"
-                        class="text-danger"></span>
-                </div>
-
-                <!-- Category -->
+       <!-- Category -->
                 <div class="mb-3">
 
     <label class="form-label">
@@ -346,11 +334,25 @@
     </select>
 
     <small class="text-muted">
-        Category will be automatically classified by the system
-        if left unselected.
+        Select the category that best describes your complaint.
     </small>
 
 </div>
+                <!-- Complaint Title -->
+                <div class="mb-3">
+                    <label asp-for="Title" class="form-label">
+                        Complaint Title
+                    </label>
+
+                    <input asp-for="Title"
+                        class="form-control"
+                        placeholder="Enter complaint title" />
+
+                    <span asp-validation-for="Title"
+                        class="text-danger"></span>
+                </div>
+
+                
 
                 <!-- Description -->
                 <div class="mb-3">
@@ -615,11 +617,24 @@ galleryInput.files = dataTransfer.files;
     const defaultLatitude = 23.3441;
     const defaultLongitude = 85.3096;
 
-    // Create map
-    const map = L.map('map').setView(
-        [defaultLatitude, defaultLongitude],
-        13
-    );
+    // India's geographical boundaries (approximate)
+const indiaSouthWest = L.latLng(6.5, 68.0);
+const indiaNorthEast = L.latLng(37.5, 97.5);
+
+const indiaBounds = L.latLngBounds(
+    indiaSouthWest,
+    indiaNorthEast
+);
+
+// Create India-restricted map
+const map = L.map('map', {
+    center: [defaultLatitude, defaultLongitude],
+    zoom: 13,
+    minZoom: 4,
+    maxZoom: 19,
+    maxBounds: indiaBounds,
+    maxBoundsViscosity: 1.0
+});
 
 
     // OpenStreetMap layer
@@ -634,10 +649,32 @@ galleryInput.files = dataTransfer.files;
 
 
     let marker = null;
+    // Check whether coordinates are within India's approximate bounds
+function isLocationInIndia(latitude, longitude) {
+    return latitude >= 6.5 &&
+           latitude <= 37.5 &&
+           longitude >= 68.0 &&
+           longitude <= 97.5;
+}
 
 
     // Set location on map
     function setLocation(latitude, longitude) {
+            // Reject locations outside India
+    if (!isLocationInIndia(latitude, longitude)) {
+
+        document.getElementById("locationMessage").innerHTML =
+            "❌ Location outside India! CivicTrace only accepts complaints from India.";
+
+        document.getElementById("Latitude").value = "";
+        document.getElementById("Longitude").value = "";
+        document.getElementById("Address").value = "";
+        document.getElementById("PinCode").value = "";
+
+        return;
+    }
+    // Clear previous error message after selecting a valid location
+document.getElementById("locationMessage").innerHTML = "";
 
         document.getElementById("Latitude").value =
             latitude.toFixed(6);
@@ -678,17 +715,24 @@ galleryInput.files = dataTransfer.files;
 
 
         // If marker is dragged
-        marker.on("dragend", function (event) {
+marker.on("dragend", function (event) {
 
-            const position =
-                event.target.getLatLng();
+    const position = event.target.getLatLng();
 
-            setLocation(
-                position.lat,
-                position.lng
-            );
+    if (!isLocationInIndia(position.lat, position.lng)) {
 
-        });
+        document.getElementById("locationMessage").innerHTML =
+            "❌ Location outside India! Please select an Indian location.";
+
+        // Restore previous valid position
+        marker.setLatLng([latitude, longitude]);
+
+        return;
+    }
+
+    setLocation(position.lat, position.lng);
+
+});
 
     }
 
@@ -805,6 +849,14 @@ galleryInput.files = dataTransfer.files;
                     const longitude =
                         position.coords.longitude;
 
+                        if (!isLocationInIndia(latitude, longitude)) {
+
+    message.innerHTML =
+        "❌ Your detected location is outside India. Please select an Indian location.";
+
+    return;
+}
+
 
                     setLocation(
                         latitude,
@@ -839,14 +891,22 @@ galleryInput.files = dataTransfer.files;
 
 
     // CLICK MAP TO SELECT LOCATION
-    map.on("click", function (event) {
+map.on("click", function (event) {
 
-        setLocation(
-            event.latlng.lat,
-            event.latlng.lng
-        );
+    const latitude = event.latlng.lat;
+    const longitude = event.latlng.lng;
 
-    });
+    if (!isLocationInIndia(latitude, longitude)) {
+
+        document.getElementById("locationMessage").innerHTML =
+            "❌ Please select a location within India.";
+
+        return;
+    }
+
+    setLocation(latitude, longitude);
+
+});
 
 
 </script>
